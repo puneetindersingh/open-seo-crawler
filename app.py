@@ -1230,7 +1230,9 @@ def _content_text(html):
         or soup_body.find(attrs={'class': _re.compile(r'(^|\s)(main-content|page-content|entry-content|post-content|article-content|site-main)(\s|$)', _re.I)})
     )
     text_root = main_container if main_container else soup_body
-    return text_root.get_text(separator=' ', strip=True)
+    # One line per block and no space at inline tag edges: 'F</span><span>ilter'
+    # used to read 'F ilter' and list items ran on as one sentence.
+    return page_checks.visible_text(text_root)
 
 
 def _parse_no_js_subset(html, base_url):
@@ -1257,7 +1259,7 @@ def _parse_no_js_subset(html, base_url):
         out['noindex'] = bool(rb and 'noindex' in (rb.get('content') or '').lower())
         import re as _re_h
         def _clean_h(tag):
-            txt = ' '.join(tag.get_text(' ', strip=True).split())
+            txt = ' '.join(page_checks.visible_text(tag).split())
             return _re_h.sub(r'\s+([,.;:!?\)\]])', r'\1', txt)
         h1s = [_clean_h(h) for h in soup.find_all('h1')]
         h1s = [h for h in h1s if h]
@@ -2171,13 +2173,15 @@ def _crawl_page(url, session, domain, pw_renderer=None, ignore_noindex=False, ca
         # logo image in <h1> emit an empty H1 as the first tag, which would
         # otherwise mask a real H1 later in the DOM and cause the row to be
         # flagged as both Missing H1 and Multiple H1s.
-        # Pass separator=' ' so inline children (spans, <br>, etc.) don't collide
-        # into "connectspeople,pay" when the visible H1 reads "connects people, pay".
-        # Webflow/Framer split headings across spans for animated reveals.
-        # Also strip the space the separator adds before punctuation tokens.
+        # Webflow/Framer split headings across spans for animated reveals, and
+        # get_text(strip=True) with no separator dropped the spaces between them
+        # ("connects people, pay" read "connectspeople,pay"). The separator=' '
+        # fix then split words a page styles mid-word ("F</span><span>ilter").
+        # visible_text keeps the page's own spaces and adds none at inline tag
+        # edges; <br> becomes a space. The punctuation strip stays.
         import re as _re
         def _clean_heading(tag):
-            txt = ' '.join(tag.get_text(' ', strip=True).split())
+            txt = ' '.join(page_checks.visible_text(tag).split())
             return _re.sub(r'\s+([,.;:!?\)\]])', r'\1', txt)
         h1_tags = soup.find_all('h1')
         result['h1_list'] = [_clean_heading(t)[:200] for t in h1_tags]

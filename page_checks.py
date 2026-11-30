@@ -22,6 +22,8 @@ import re
 from datetime import datetime, timezone
 from urllib.parse import urlparse, urljoin, parse_qsl, urlencode
 
+from bs4.element import CData, NavigableString
+
 # Tags allowed inside <head>. The first tag outside this set closes the head in
 # every browser, whatever the markup claims. <template> is allowed too but is
 # rare enough in a head that it is not worth the false-negative risk.
@@ -717,6 +719,110 @@ def pagination_issues(result):
     if result.get('canonical_kind') == 'canonicalised':
         out.append('Paginated page canonicalised to another URL')
     return out
+
+
+# Elements a browser starts on a new line. Everything else (span, a, strong,
+# em, b, i, sup, sub, font...) is inline and runs on with the page's
+# own whitespace only. SVG <text> labels are placed one by one, so each is a line.
+_TEXT_BLOCK_TAGS = frozenset((
+    'address', 'article', 'aside', 'blockquote', 'body', 'caption', 'center',
+    'dd', 'details', 'dialog', 'div', 'dl', 'dt', 'fieldset', 'figcaption',
+    'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'head',
+    'header', 'hgroup', 'hr', 'html', 'legend', 'li', 'main', 'menu', 'nav',
+    'ol', 'optgroup', 'option', 'p', 'pre', 'section', 'summary', 'table',
+    'tbody', 'td', 'text', 'tfoot', 'th', 'thead', 'title', 'tr', 'ul',
+))
+# Closing punctuation belongs to the word before it, opening punctuation and
+# currency to the word after: 'link|.' and '$|499' join at any tag edge.
+# Curly quotes, guillemets and the ellipsis are written as code points.
+_CLOSE_PUNCT = frozenset('.,;:!?)]}%\'' + ''.join(map(chr, (0x2019, 0x201D, 0xBB, 0x2026))))
+_OPEN_PUNCT = frozenset('([{$' + ''.join(map(chr, (0xA3, 0x20AC, 0x2018, 0x201C, 0xAB))))
+# Inline elements a browser draws as their own box: text never runs through them.
+_TEXT_BOX_TAGS = frozenset((
+    'audio', 'button', 'canvas', 'iframe', 'img', 'input', 'label', 'meter',
+    'object', 'picture', 'progress', 'select', 'svg', 'textarea', 'time', 'video',
+))
+
+
+def _edge_gap(prev, nxt, edge):
+    """Whether text meeting at inline tag edges with no whitespace between
+    reads as two words. edge is the (opens, tag) list sitting at the meeting.
+
+    Joined: punctuation that belongs to its word ('link|.', '$|499'), and a
+    word split mid-way (letter or digit into lowercase, digit into digit)
+    where it runs through a link or formatting tag ('valuation</a>s',
+    'S<strong>pecialist') or through sibling runs carrying an inline style,
+    the mark of an editor or a paste ('IP5</span><span style>6',
+    'F</span><span style>ilter'). Kept apart, as before: anything else,
+    and any edge with a class or a box tag, because themes lay those out as
+    separate boxes with CSS ('Name|(Required)', '$49</b><span>per',
+    'clusters</span><span class>weekly', '2026</time><span>3 min read').
+    Tuned on 600 real pages across WordPress, Shopify, Webflow, Squarespace
+    and Wix.
+    """
+    if prev.isspace() or nxt.isspace() or nxt in _CLOSE_PUNCT or prev in _OPEN_PUNCT:
+        return False
+    if not ((prev.isalnum() and nxt.islower()) or (prev.isdigit() and nxt.isdigit())):
+        return True
+    tags = [t for _, t in edge]
+    if any(t.name in _TEXT_BOX_TAGS or t.get('class') for t in tags):
+        return True
+    if len({opens for opens, _ in edge}) == 2:   # one element ends, a sibling starts
+        return not any(t.get('style') for t in tags)
+    return False
+
+
+def visible_text(root):
+    """Text of a soup or tag laid out the way a browser shows it: one line per
+    block (paragraph, list item, table cell, heading, <br>), inline tags joined
+    with the page's own whitespace (see _edge_gap where it has none), every
+    whitespace run (nbsp too) collapsed to one space.
+
+    get_text(separator=' ', strip=True) put a space at every tag edge, so
+    'IP5</span><span>6' read 'IP5 6', 'Silver Ion F</span><span>ilter' read
+    'Silver Ion F ilter' and a link before a full stop read 'link .', while
+    separate list items and table cells ran on as one sentence. A spelling
+    check reading body_text reported all of those as typos.
+
+    Same strings as get_text: the root's interesting_string_types, so comments,
+    scripts and template contents stay out and CDATA stays in.
+    """
+    types = getattr(root, 'interesting_string_types', None) or (NavigableString, CData)
+    if isinstance(types, type):
+        types = (types,)
+    parts = []
+    stack = [root]
+    while stack:   # iterative: page builders nest deeper than the recursion limit
+        node = stack.pop()
+        if node is None:   # end of a block element
+            parts.append('\n')
+        elif isinstance(node, tuple):   # (False, tag): an inline tag closes
+            parts.append(node)
+        elif isinstance(node, NavigableString):
+            if type(node) in types and node:
+                # A newline in the source is plain whitespace; '\n' marks blocks only
+                parts.append(node.replace('\n', ' '))
+        else:
+            if node.name == 'br':
+                parts.append('\n')   # html.parser can nest what follows a stray </br> inside it
+            elif node.name in _TEXT_BLOCK_TAGS:
+                parts.append('\n')
+                stack.append(None)
+            else:
+                parts.append((True, node))
+                stack.append((False, node))
+            stack.extend(reversed(node.contents))
+    out, edge = [], []
+    for p in parts:
+        if isinstance(p, tuple):
+            edge.append(p)
+            continue
+        if edge and out and _edge_gap(out[-1][-1], p[0], edge):
+            out.append(' ')
+        edge = []
+        out.append(p)
+    lines = (' '.join(line.split()) for line in ''.join(out).split('\n'))
+    return '\n'.join(line for line in lines if line)
 
 
 # Placeholder copy that shipped by accident. "lorem ipsum" is the only phrase

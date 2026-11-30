@@ -619,4 +619,43 @@ check('an http site is never told to redirect to https',
       pc.host_variant_issues([{'url': 'http://example.com/', 'chain': [['http://example.com/', 200]]}], 'http://www.example.com/')
       == ['www and non-www both answer 200 (http://example.com/)'])
 
+# visible_text: the crawl's body_text and headings.
+vt = lambda html: pc.visible_text(soup_of(html))
+check('a style run split mid-word stays one word',
+      vt('<p>rated IP5</span><span style="font-weight: 400;">6</span> for dust</p>') == 'rated IP56 for dust')
+check('a style run split mid-word inside a list item stays one word',
+      vt('<ul><li><span style="font-weight: 400">Air F</span><span style="font-weight: 400">ilter\xa0</span></li>'
+         '<li><span style="font-weight: 400">Remote</span></li></ul>') == 'Air Filter\nRemote')
+check('list items are separate lines, not one sentence',
+      vt('<ul><li>quiet running</li>\n<li><strong>Low Power:\xa0</strong>Uses less</li></ul>')
+      == 'quiet running\nLow Power: Uses less')
+check('table cells are separate lines',
+      vt('<table><tr><td>Rated\xa0voltage</td><td>230 V</td></tr></table>') == 'Rated voltage\n230 V')
+check('punctuation after a link joins its word', vt('<p>Read more <a href="/x">here</a>.</p>') == 'Read more here.')
+check('a link or bold ending mid-word joins',
+      vt('<p>some <a href="/v">book</a>s and a <strong>S</strong>pecial on June 30<sup>th</sup></p>')
+      == 'some books and a Special on June 30th')
+check('currency joins its amount', vt('<p>From <span class="c">$</span><span class="a">499</span></p>') == 'From $499')
+check('spaces the page has are kept (animated heading words)',
+      vt('<h1><span>connects </span><span>people,</span> <span>pay</span></h1>') == 'connects people, pay')
+check('classed chips and boxes stay apart',
+      vt('<p><span class="chip">two clusters</span><span class="chip">weekly report</span></p>'
+         '<p><time datetime="2026-11-21">21 November 2026</time><span>3 min read</span></p>'
+         '<p><button type="button">1</button><button type="button">2</button></p>')
+      == 'two clusters weekly report\n21 November 2026 3 min read\n1 2')
+check('bare sibling runs stay apart (theme line spans, price units)',
+      vt('<p><span>tailored crane</span><span>hire solutions</span></p><p><b>$49</b><span>per user/month</span></p>')
+      == 'tailored crane hire solutions\n$49 per user/month')
+check('a capital after a tag edge stays apart (form labels, team cards)',
+      vt('<label>Name<span class="req">(Required)</span></label><p><span>Jo Smith</span><span>Lead</span></p>')
+      == 'Name (Required)\nJo Smith Lead')
+check('<br> breaks the line and text a stray </br> nested inside it is kept',
+      vt('<h2>Get found<br><span>by more buyers</span></br></h2>') == 'Get found\nby more buyers')
+check('comments, scripts and source newlines',
+      vt('<p>Hello <!-- note --><b>big</b>\n   world<script>var x=1;</script></p>') == 'Hello big world')
+check('word count of a plain page is unchanged',
+      len(vt('<div><h1>Title here</h1><p>One two <em>three</em> four.</p><ul><li>five</li><li>six</li></ul></div>').split())
+      == len(soup_of('<div><h1>Title here</h1><p>One two <em>three</em> four.</p><ul><li>five</li><li>six</li></ul></div>')
+                 .get_text(' ', strip=True).split()))
+
 print(f'{PASS}/{PASS} page_checks checks passed')
