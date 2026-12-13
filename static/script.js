@@ -381,6 +381,45 @@ function renderRow(d) {
   tbody.appendChild(tr);
 }
 
+// Rows are added in batches. Laying out thousands at once froze the page for
+// seconds, so the first screenfuls paint at once and the rest follow.
+const _SC_FIRST_ROWS = 300;
+const _SC_BATCH_ROWS = 500;
+let _scFill = null;
+function _scStopRowFill() {
+  if (_scFill) clearTimeout(_scFill.timer);
+  _scFill = null;
+}
+function _scAddRows(count) {
+  const fill = _scFill;
+  if (!fill) return;
+  const tbody = document.getElementById('crawler-tbody');
+  const end = Math.min(fill.rows.length, fill.next + count);
+  while (fill.next < end) {
+    try { renderRow(fill.rows[fill.next++]); } catch (e) { console.error(e); continue; }
+    const tr = tbody.lastElementChild;
+    // Set when the URL filter was typed while rows were still arriving.
+    if (fill.term && tr && !(tr.dataset.url || '').toLowerCase().includes(fill.term)) tr.style.display = 'none';
+  }
+  if (fill.next >= fill.rows.length) _scFill = null;
+}
+function _scNextBatch() {
+  _scAddRows(_SC_BATCH_ROWS);
+  if (_scFill) _scFill.timer = setTimeout(_scNextBatch, 0);
+}
+function _scRenderRows(rows) {
+  _scStopRowFill();
+  _scFill = { rows, next: 0, timer: null };
+  _scAddRows(_SC_FIRST_ROWS);
+  if (_scFill) _scFill.timer = setTimeout(_scNextBatch, 0);
+}
+// Anything that acts on "every row in the table" calls this first.
+function _scFlushRows() {
+  if (!_scFill) return;
+  clearTimeout(_scFill.timer);
+  _scAddRows(Infinity);
+}
+
 // =============================================================================
 // Column resize — drag .th-resize handles to adjust column widths.
 // Double-click handle to auto-fit column to content (icons included).
@@ -946,6 +985,7 @@ let crawlerLastCrawlId = null;
 // carry over, so a new crawl could show the previous site's findings until
 // its own arrived, and a loaded crawl kept the old site's sitemap tabs.
 function _scResetPerCrawlState() {
+  _scStopRowFill();
   _scSummaryShowAllOn = false;
   window.crawlerReports = null;
   _scBotGen++;
@@ -1294,7 +1334,10 @@ function startCrawl(opts) {
             const p = JSON.parse(data);
             if (p.type === 'page') {
               crawlerResults.push(p.data);
-              if (matchesCategory(p.data, activeCategory)) renderRow(p.data);
+              if (matchesCategory(p.data, activeCategory)) {
+                if (_scFill) _scFill.rows.push(p.data);
+                else renderRow(p.data);
+              }
               // Build inlinks map client-side
               const src = p.data.url;
               for (const entry of (p.data.internal_link_urls || [])) {
@@ -1726,6 +1769,7 @@ function _scRemoveReportPanels() {
 }
 
 window.selectCategory = function(cat) {
+  _scStopRowFill();
   activeCategory = cat;
   // Cancel any pending Summary live-rerender so a debounced tick can't
   // resurrect Summary after the user clicks away. Without this, a tick
@@ -1962,8 +2006,8 @@ window.selectCategory = function(cat) {
   } else {
     _scApplyMultiH1Columns(0);
   }
-  let _matched = 0;
-  for (const r of rows) { renderRow(r); _matched++; }
+  _scRenderRows(rows);
+  const _matched = rows.length;
   // Say so when a check found nothing, instead of leaving a bare header row
   // that reads like a table still loading.
   if (!_matched && crawlerResults.length) {
@@ -5792,6 +5836,7 @@ function crawlerOnSpeedChange(v) {
 
 function scFilterByUrl(q) {
   const term = (q || '').toLowerCase().trim();
+  if (_scFill) _scFill.term = term;
   const rows = document.querySelectorAll('#crawler-tbody tr[data-url]');
   rows.forEach(row => {
     // All-values panels tag rows with data-value so the filter box also
@@ -5811,6 +5856,7 @@ function scFilterByUrl(q) {
 let _scBulkRecrawlRunning = false;
 window.scBulkRecrawlVisible = async function(btn) {
   if (_scBulkRecrawlRunning) return;
+  _scFlushRows();
   const rows = Array.from(document.querySelectorAll('#crawler-tbody tr[data-url]'))
     .filter(r => r.style.display !== 'none');
   const urls = [...new Set(rows.map(r => r.dataset.url).filter(Boolean))];
@@ -6180,6 +6226,7 @@ function _scSetColumns(cat) {
     if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
     const tbody = document.getElementById('crawler-tbody');
     if (!tbody || !tbody.offsetParent) return;
+    _scFlushRows();
     const rows = Array.from(tbody.querySelectorAll('tr[data-url]')).filter(r => r.style.display !== 'none');
     if (!rows.length) return;
     e.preventDefault();
@@ -6477,6 +6524,7 @@ function _scHideSavedCrawlNotice() {
 }
 
 function loadSavedCrawl(file) {
+  showToast('Loading saved crawl…', 'info');
   fetch('/crawl/load?file=' + encodeURIComponent(file)).then(r => r.json()).then(d => {
     if (d.error) { showToast('Load failed: ' + d.error, 'error'); return; }
     _scResetPerCrawlState();
@@ -6503,7 +6551,6 @@ function loadSavedCrawl(file) {
       scSetSettingsCollapsed(true);
       const tbody = document.getElementById('crawler-tbody');
       if (tbody) tbody.innerHTML = '';
-      crawlerResults.forEach(r => { try { renderRow(r); } catch(e){} });
       const csCrawled = document.getElementById('cs-crawled');
       if (csCrawled) csCrawled.textContent = String(crawlerResults.length);
       const post = document.getElementById('crawler-post-crawl-actions');

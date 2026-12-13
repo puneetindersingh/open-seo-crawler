@@ -29,6 +29,7 @@ import threading
 from collections import deque, defaultdict as _dd
 from urllib.parse import urlparse, urljoin, urlunparse, parse_qs, urlencode
 from bs4 import BeautifulSoup
+import zlib
 import page_checks   # extra per-page crawler checks (pure, offline-testable)
 import crawl_throttle   # Retry-After parsing + latency-aware pacing (pure, offline-testable)
 
@@ -5262,8 +5263,7 @@ def crawl_save():
                 continue
             fp = os.path.join(_CRAWL_FOLDER, fn)
             try:
-                with open(fp) as f:
-                    d = json.load(f)
+                d = _crawl_meta(fp)
             except Exception:
                 continue
             if (d.get('saved_at') or 0) < cutoff:
@@ -5278,6 +5278,42 @@ def _all_crawl_folders():
     """Folders to scan for /crawl/list and /crawl/load. Own dir first
     so collisions on filename prefer our own copy."""
     return [_CRAWL_FOLDER] + _CRAWL_FOLDERS_RO
+
+
+_CRAWL_RESULTS_KEY_RE = _re.compile(r',\s*"results"\s*:')
+
+
+def _is_whole_crawl_file(path):
+    """Cheap truncation check: a saved crawl is one JSON object."""
+    with open(path, 'rb') as f:
+        if f.read(1) != b'{':
+            return False
+        f.seek(max(0, os.path.getsize(path) - 64))
+        return f.read().rstrip().endswith(b'}')
+
+
+def _crawl_meta(path):
+    """Name, date, page count and owner of a saved crawl, without its pages.
+
+    The save writes these ahead of "results", so the first few KB hold all of
+    them. Parsing whole files made the saved crawl list take seconds once a
+    few large crawls had piled up. A file laid out any other way is parsed in
+    full.
+    """
+    if not _is_whole_crawl_file(path):
+        raise ValueError('not a saved crawl')
+    with open(path) as f:
+        head = f.read(65536)
+        m = _CRAWL_RESULTS_KEY_RE.search(head)
+        if m:
+            try:
+                d = json.loads(head[:m.start()] + '}')
+                if 'saved_at' in d and 'pages' in d and ('saved_by' in d or 'user_ip' in d):
+                    return d
+            except ValueError:
+                pass
+        f.seek(0)
+        return json.load(f)
 
 
 def _ip_name_map():
@@ -5311,7 +5347,7 @@ def crawl_list():
             seen_files.add(fn)
             path = os.path.join(folder, fn)
             try:
-                with open(path) as f: d = json.load(f)
+                d = _crawl_meta(path)
                 if (d.get('saved_at') or 0) < cutoff: continue
                 # Cross-tool field reconciliation: site-crawler stores the
                 # IP in 'saved_by'; some external tools store it in
@@ -5345,6 +5381,12 @@ def _find_crawl_path(fn):
 
 @app.route('/crawl/load', methods=['GET'])
 def crawl_load():
+    """Send a saved crawl as it sits on disk.
+
+    Parsing a large file and serialising it again cost seconds and several
+    times its size in memory. Over the network it is also gzipped on the way
+    out; on this machine compressing would only add time.
+    """
     fn = request.args.get('file', '')
     if not fn or '/' in fn or '\\' in fn or not fn.endswith('.json'):
         return jsonify({'error': 'Invalid file'}), 400
@@ -5352,17 +5394,35 @@ def crawl_load():
     if not path:
         return jsonify({'error': 'Not found'}), 404
     try:
-        with open(path) as f: d = json.load(f)
-    except Exception as e:
+        if not _is_whole_crawl_file(path):
+            return jsonify({'error': 'Load failed: the saved file is incomplete or damaged'}), 500
+        size = os.path.getsize(path)
+        f = open(path, 'rb')
+    except OSError as e:
         return jsonify({'error': f'Load failed: {str(e)[:200]}'}), 500
-    return jsonify({
-        'results': d.get('results', []),
-        'inlinks': d.get('inlinks', {}),
-        'reports': d.get('reports', {}),
-        'name': d.get('name', ''),
-        'seed': d.get('seed', ''),
-        'saved_at': d.get('saved_at'),
-    })
+    use_gzip = ('gzip' in request.headers.get('Accept-Encoding', '').lower()
+                and request.remote_addr not in ('127.0.0.1', '::1'))
+
+    def _stream():
+        packer = zlib.compressobj(1, zlib.DEFLATED, 31) if use_gzip else None
+        with f:
+            while True:
+                chunk = f.read(1 << 20)
+                if not chunk:
+                    break
+                out = packer.compress(chunk) if packer else chunk
+                if out:
+                    yield out
+        if packer:
+            yield packer.flush()
+
+    resp = app.response_class(_stream(), mimetype='application/json')
+    resp.headers['Vary'] = 'Accept-Encoding'
+    if use_gzip:
+        resp.headers['Content-Encoding'] = 'gzip'
+    else:
+        resp.headers['Content-Length'] = str(size)
+    return resp
 
 
 @app.route('/crawl/delete', methods=['POST'])
