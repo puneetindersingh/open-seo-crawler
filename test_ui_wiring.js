@@ -119,6 +119,20 @@ for (const [, , slug] of CASES) {
   check(`titleMap has a heading for "${slug}"`, SRC.includes(`'${slug}':`) || slug === "URL:" || LABEL_IS_HEADING(slug));
 }
 
+// The start URL field: bad input is explained, real addresses go through.
+const urlProblem = new Function(grab("function _scUrlProblem(url)", "\n}\n") + "return _scUrlProblem;")();
+for (const bad of ["", "not a url", "https://", "ftp://example.com", "mailto:someone"]) {
+  check(`start URL "${bad}" is refused`, urlProblem(bad) !== "");
+}
+for (const good of ["example.com", "https://example.com/a b?c=1", "localhost:3000", "http://127.0.0.1:8099/", "HTTP://EXAMPLE.COM", "http://intranet/"]) {
+  check(`start URL "${good}" is accepted`, urlProblem(good) === "");
+}
+
+// The one-column rule for phones only works after the folded-settings rule.
+const CSS = fs.readFileSync(path.join(__dirname, "static", "style.css"), "utf8");
+check("narrow screens get one column with the settings folded",
+  CSS.lastIndexOf(".wrap.settings-collapsed { grid-template-columns: minmax(0, 1fr); }") > CSS.indexOf(".wrap.settings-collapsed { grid-template-columns: 240px 1fr; }"));
+
 if (failures.length) {
   failures.forEach((f) => console.log("FAIL: " + f));
   console.log(`${passed}/${passed + failures.length} UI wiring checks passed`);

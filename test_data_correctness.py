@@ -5,7 +5,7 @@ the underlying state out of `window` and asserts every detector's
 items satisfy its detection rule. The kind of test that would have
 caught the Redirects-in-Sitemap false positive.
 """
-import sys, time
+import os, sys, time
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
@@ -18,6 +18,8 @@ TEST_SITES = sys.argv[1:] or [
     "https://books.toscrape.com",
 ]
 MAX_PAGES = 50
+# Point OSC_URL at a scratch instance to keep test crawls out of your saved ones.
+APP_URL = os.environ.get("OSC_URL", "http://localhost:5002").rstrip("/") + "/"
 
 failures = []
 def ok(label):  print(f"    [PASS] {label}")
@@ -103,20 +105,27 @@ def run(site):
         b = p.chromium.launch(headless=True)
         ctx = b.new_context(viewport={"width": 1500, "height": 900})
         page = ctx.new_page()
-        page.goto("http://localhost:5002/", wait_until="domcontentloaded")
+        page.goto(APP_URL, wait_until="domcontentloaded")
         page.wait_for_selector("#crawler-url")
         page.fill("#crawler-url", site)
         page.evaluate(f"() => {{ const m = document.getElementById('crawler-max'); m.value = {MAX_PAGES}; m.dispatchEvent(new Event('input', {{bubbles:true}})); }}")
         page.click("#crawler-start-btn")
         finalized = False
-        for _ in range(80):
-            time.sleep(3)
+        deadline = time.time() + 240
+        while time.time() < deadline:
+            time.sleep(0.5)
             c = page.locator("#cs-crawled").inner_text()
             if page.locator("#crawler-limit-banner").is_visible() and not finalized:
                 page.click("#crawler-limit-finalize-btn"); finalized = True; time.sleep(2); continue
-            if page.locator("#crawler-start-btn").is_visible() and c.isdigit() and int(c) > 0:
+            # The settings column folds away after a crawl, so read the button's
+            # own style: is_visible() stays false on a finished crawl.
+            idle = page.evaluate("document.getElementById('crawler-start-btn').style.display === ''")
+            if idle and c.isdigit() and int(c) > 0:
                 break
-        time.sleep(5)  # let sitemap+nd analyses complete
+        else:
+            raise RuntimeError("the crawl did not finish in 240 seconds")
+        time.sleep(1)  # the sitemap and near-duplicate analyses start just after the crawl
+        page.wait_for_function("[..._scPhases.keys()].every(k => k === 'bots')", timeout=120000)
         state = page.evaluate("""() => {
             // crawlerResults is module-scoped, not on window. Reach into it
             // through any function that has access. _ndPairs is on window.

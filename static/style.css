@@ -223,6 +223,7 @@ body {
   margin-right: 8px;
   color: var(--text);
 }
+.brand h1 { margin: 0; font: inherit; }
 .brand svg { width: 22px; height: 22px; border-radius: 5px; }
 .sub { display: none; }
 .wrap {
@@ -1011,7 +1012,7 @@ tbody:has(tr[data-url]) { user-select: none; }
   outline-offset: 2px;
   border-radius: 4px;
 }
-[role="button"]:focus-visible, .ci-cat:focus-visible, .url-cell:focus-visible {
+[role="button"]:focus-visible, .table-wrap:focus-visible, .dock-body:focus-visible, .ci-cat:focus-visible, .url-cell:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
   border-radius: 4px;
@@ -1238,6 +1239,21 @@ tbody:has(tr[data-url]) { user-select: none; }
 .wrap.settings-collapsed { grid-template-columns: 240px 1fr; }
 .wrap.settings-collapsed > .sidebar { display: none; }
 .wrap.settings-collapsed:has(#issues-sidebar[style*="display:none"]) { grid-template-columns: 1fr; }
+/* One column on narrow screens. Has to follow the rules above, which would
+   otherwise win and squeeze the results beside the 240px issue list. The list
+   scrolls in its own box so the results stay within reach. */
+@media (max-width: 900px) {
+  .wrap.settings-collapsed { grid-template-columns: minmax(0, 1fr); }
+  .issues-sidebar { max-height: 38vh; overflow-y: auto; }
+  .detail-title { flex-wrap: wrap; }
+  .crawl-progress { flex-wrap: wrap; height: auto; padding: 8px 16px; gap: 6px 12px; white-space: normal; }
+  .crawl-progress-text { flex-wrap: wrap; gap: 2px 12px; }
+}
+.field-error { margin: -4px 0 8px; color: var(--err-fg); font-size: var(--fs-xs); }
+.field-error[hidden] { display: none; }
+.sum-more .link-btn { min-height: 24px; }
+#crawler-neardup-cfg button { min-width: 28px; min-height: 24px; }
+#crawler-neardup-cfg summary { padding: 5px 0; }
 #topbar-settings[aria-expanded="true"] { background: var(--accent-bg); color: var(--accent); border-color: var(--accent-bg); }
 #topbar-settings[hidden] { display: none; }
 

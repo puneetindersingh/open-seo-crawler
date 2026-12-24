@@ -19,7 +19,7 @@
         <line x1="17.8" y1="17.8" x2="24" y2="24" stroke="white" stroke-width="2.6" stroke-linecap="round"/>
         <circle cx="13.5" cy="13.5" r="1.4" fill="white"/>
       </svg>
-      <span>Open SEO Crawler</span>
+      <h1>Open SEO Crawler</h1>
     </div>
     <div class="sub">Fast concurrent crawl · CMS-aware · severity-tagged issues</div>
     <!-- Build version + update-check. JS in head queries GitHub API for
@@ -59,7 +59,7 @@
       <span id="theme-toggle-label">Light</span>
     </button>
   </header>
-  <div id="crawl-progress" class="crawl-progress" hidden>
+  <div id="crawl-progress" class="crawl-progress" role="region" aria-label="Crawl status" hidden>
     <span class="crawl-progress-label" id="crawl-progress-label"></span>
     <div class="crawl-progress-track" role="progressbar" aria-label="Crawl progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="crawl-progress-fill" id="crawl-progress-fill"></div></div>
     <div class="crawl-progress-text" id="crawl-progress-text"></div>
@@ -210,30 +210,31 @@
   </script>
 
   <main class="wrap">
-    <aside class="sidebar" id="crawl-settings">
+    <aside class="sidebar" id="crawl-settings" aria-label="Crawl settings">
       <label>Website URL
-        <input type="url" id="crawler-url" placeholder="https://example.com" />
+        <input type="url" id="crawler-url" placeholder="https://example.com" aria-describedby="crawler-url-error" onkeydown="_scUrlKeydown(event)" oninput="_scUrlError('')" />
       </label>
+      <div id="crawler-url-error" class="field-error" role="alert" hidden></div>
 
       <div class="slider-row">
         <label>Max pages: <strong id="crawler-max-label">1500</strong></label>
-        <input type="range" id="crawler-max" min="10" max="5000" value="1500" step="10"
+        <input type="range" id="crawler-max" aria-label="Max pages" min="10" max="5000" value="1500" step="10"
                oninput="document.getElementById('crawler-max-label').textContent=this.value>=5000?'Unlimited':this.value" />
       </div>
       <div class="slider-row">
         <label>Workers: <strong id="crawler-workers-label">5</strong> concurrent</label>
-        <input type="range" id="crawler-workers" min="1" max="20" value="5" step="1"
+        <input type="range" id="crawler-workers" aria-label="Concurrent workers" min="1" max="20" value="5" step="1"
                oninput="document.getElementById('crawler-workers-label').textContent=this.value" />
       </div>
       <div class="slider-row">
         <label>Per-host delay: <strong id="crawler-speed-label">0.4s</strong></label>
-        <input type="range" id="crawler-speed" min="0" max="3" value="0.4" step="0.1"
+        <input type="range" id="crawler-speed" aria-label="Per-host delay in seconds" min="0" max="3" value="0.4" step="0.1"
                oninput="crawlerOnSpeedChange(this.value)" />
         <div id="crawler-delay-warn" style="display:none;margin-top:4px;font-size:11px;color:#b45309;background:#fefce8;border:1px solid #fde68a;border-radius:4px;padding:3px 8px;">Warning: delays below 0.4s may trigger rate limits or blocks on the target server.</div>
       </div>
       <div class="slider-row">
         <label>Max depth: <strong id="crawler-depth-label">10</strong></label>
-        <input type="range" id="crawler-depth" min="1" max="20" value="10" step="1"
+        <input type="range" id="crawler-depth" aria-label="Max depth" min="1" max="20" value="10" step="1"
                oninput="document.getElementById('crawler-depth-label').textContent=this.value" />
       </div>
 
@@ -268,7 +269,7 @@
       <div id="crawler-neardup-cfg" style="padding:6px 8px 4px 22px;margin-left:4px;">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;">
           <small>Similarity ≥</small>
-          <input type="number" id="crawler-neardup-threshold" min="50" max="100" step="1" value="90" style="width:54px;text-align:right;padding:3px 6px;border:1px solid var(--border,#e2e8f0);border-radius:4px;" />
+          <input type="number" id="crawler-neardup-threshold" aria-label="Similarity threshold in percent" min="50" max="100" step="1" value="90" style="width:54px;text-align:right;padding:3px 6px;border:1px solid var(--border,#e2e8f0);border-radius:4px;" />
           <small>%</small>
           <span style="display:inline-flex;gap:3px;">
             <button type="button" onclick="document.getElementById('crawler-neardup-threshold').value=90" style="font-size:10px;padding:2px 7px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:3px;cursor:pointer;">90</button>
@@ -326,7 +327,7 @@
     </aside>
 
     <!-- Issues sidebar (middle column, shown after crawl starts) -->
-    <aside class="issues-sidebar" id="issues-sidebar" style="display:none">
+    <aside class="issues-sidebar" id="issues-sidebar" aria-label="Issues and reports" style="display:none">
       <div role="button" tabindex="0" class="ci-cat active" data-cat="__summary" onclick="selectCategory('__summary')" title="What needs fixing, grouped by severity, click any issue to drill in">
         <span style="display:inline-flex;align-items:center;gap:6px;">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="13" width="3" height="6"/><rect x="12" y="9" width="3" height="10"/><rect x="17" y="5" width="3" height="14"/></svg>
@@ -335,13 +336,13 @@
       </div>
 
       <div class="sev-grid">
-        <div class="sev-cell" data-cat="__err" onclick="selectCategory('__err')" title="Must-fix">
+        <div role="button" tabindex="0" class="sev-cell" data-cat="__err" onclick="selectCategory('__err')" title="Must-fix">
           <div class="sev-lbl err">Errors</div><div class="sev-num err" data-count="__err">0</div>
         </div>
-        <div class="sev-cell" data-cat="__warn" onclick="selectCategory('__warn')" title="Should-fix">
+        <div role="button" tabindex="0" class="sev-cell" data-cat="__warn" onclick="selectCategory('__warn')" title="Should-fix">
           <div class="sev-lbl warn">Warnings</div><div class="sev-num warn" data-count="__warn">0</div>
         </div>
-        <div class="sev-cell" data-cat="__info" onclick="selectCategory('__info')" title="Optional">
+        <div role="button" tabindex="0" class="sev-cell" data-cat="__info" onclick="selectCategory('__info')" title="Optional">
           <div class="sev-lbl info">Info</div><div class="sev-num info" data-count="__info">0</div>
         </div>
       </div>
@@ -426,7 +427,7 @@
     <section class="main">
       <div id="crawler-cms-banner"></div>
       <div id="crawler-empty" class="crawler-empty-rich" style="display:flex;">
-        <h3 class="ce-title">Crawl a website</h3>
+        <h2 class="ce-title">Crawl a website</h2>
         <p class="ce-sub">Enter a URL and press <strong>Start crawl</strong>. Every internal page is checked: titles, meta descriptions, headings, canonicals, broken links, thin and duplicate content, redirects, schema, and whether Google and the AI crawlers can read it.</p>
         <div class="ce-actions">
           <button type="button" class="btn" onclick="openCrawlLoader()">Load a saved crawl</button>
@@ -498,7 +499,7 @@
           <div id="crawler-queue-body" style="display:none;max-height:240px;overflow:auto;padding:0 14px 10px 14px;font-family:'SF Mono','Menlo',monospace;font-size:11px;line-height:1.5;"></div>
         </div>
         <div class="cs-expand-hint" style="font-size:11px;color:#64748b;padding:4px 14px 0;font-style:italic;">Tip: drag column edges to resize. Click a column header to sort.</div>
-        <div class="table-wrap">
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Pages table">
           <table id="crawler-table">
             <colgroup>
               <col data-col="url" style="width:280px;" />
@@ -516,18 +517,18 @@
             </colgroup>
             <thead id="crawler-thead">
               <tr>
-                <th data-col="url" data-col-idx="0"><span class="th-label" onclick="scSortTable(0)">URL <span class="sc-sort-ind" data-col="0"></span></span><span class="th-resize" data-col-idx="0"></span></th>
-                <th data-col="status" data-col-idx="1"><span class="th-label" onclick="scSortTable(1)">Status <span class="sc-sort-ind" data-col="1"></span></span><span class="th-resize" data-col-idx="1"></span></th>
-                <th data-col="redirto" data-col-idx="2"><span class="th-label" onclick="scSortTable(2)">Redirect To <span class="sc-sort-ind" data-col="2"></span></span><span class="th-resize" data-col-idx="2"></span></th>
-                <th data-col="canon" data-col-idx="3"><span class="th-label" onclick="scSortTable(3)" title="Where the rel=canonical points, with that URL's status in this crawl">Canonical → <span class="sc-sort-ind" data-col="3"></span></span><span class="th-resize" data-col-idx="3"></span></th>
-                <th data-col="inlinks" data-col-idx="4"><span class="th-label" onclick="scSortTable(4)">Inlinks <span class="sc-sort-ind" data-col="4"></span></span><span class="th-resize" data-col-idx="4"></span></th>
-                <th data-col="title" data-col-idx="5"><span class="th-label" onclick="scSortTable(5)">Title <span class="sc-sort-ind" data-col="5"></span></span><span class="th-resize" data-col-idx="5"></span></th>
-                <th data-col="tlen" data-col-idx="6"><span class="th-label" onclick="scSortTable(6)">TLen <span class="sc-sort-ind" data-col="6"></span></span><span class="th-resize" data-col-idx="6"></span></th>
-                <th data-col="meta" data-col-idx="7"><span class="th-label" onclick="scSortTable(7)">Meta <span class="sc-sort-ind" data-col="7"></span></span><span class="th-resize" data-col-idx="7"></span></th>
-                <th data-col="h1" data-col-idx="8"><span class="th-label" onclick="scSortTable(8)">H1 <span class="sc-sort-ind" data-col="8"></span></span><span class="th-resize" data-col-idx="8"></span></th>
-                <th data-col="words" data-col-idx="9"><span class="th-label" onclick="scSortTable(9)">Words <span class="sc-sort-ind" data-col="9"></span></span><span class="th-resize" data-col-idx="9"></span></th>
-                <th data-col="speed" data-col-idx="10"><span class="th-label" onclick="scSortTable(10)">Time <span class="sc-sort-ind" data-col="10"></span></span><span class="th-resize" data-col-idx="10"></span></th>
-                <th data-col="issues" data-col-idx="11"><span class="th-label" onclick="scSortTable(11)">Issues <span class="sc-sort-ind" data-col="11"></span></span><span class="th-resize" data-col-idx="11"></span></th>
+                <th data-col="url" data-col-idx="0"><span class="th-label" role="button" tabindex="0" onclick="scSortTable(0)">URL <span class="sc-sort-ind" data-col="0"></span></span><span class="th-resize" data-col-idx="0"></span></th>
+                <th data-col="status" data-col-idx="1"><span class="th-label" role="button" tabindex="0" onclick="scSortTable(1)">Status <span class="sc-sort-ind" data-col="1"></span></span><span class="th-resize" data-col-idx="1"></span></th>
+                <th data-col="redirto" data-col-idx="2"><span class="th-label" role="button" tabindex="0" onclick="scSortTable(2)">Redirect To <span class="sc-sort-ind" data-col="2"></span></span><span class="th-resize" data-col-idx="2"></span></th>
+                <th data-col="canon" data-col-idx="3"><span class="th-label" role="button" tabindex="0" onclick="scSortTable(3)" title="Where the rel=canonical points, with that URL's status in this crawl">Canonical → <span class="sc-sort-ind" data-col="3"></span></span><span class="th-resize" data-col-idx="3"></span></th>
+                <th data-col="inlinks" data-col-idx="4"><span class="th-label" role="button" tabindex="0" onclick="scSortTable(4)">Inlinks <span class="sc-sort-ind" data-col="4"></span></span><span class="th-resize" data-col-idx="4"></span></th>
+                <th data-col="title" data-col-idx="5"><span class="th-label" role="button" tabindex="0" onclick="scSortTable(5)">Title <span class="sc-sort-ind" data-col="5"></span></span><span class="th-resize" data-col-idx="5"></span></th>
+                <th data-col="tlen" data-col-idx="6"><span class="th-label" role="button" tabindex="0" onclick="scSortTable(6)">TLen <span class="sc-sort-ind" data-col="6"></span></span><span class="th-resize" data-col-idx="6"></span></th>
+                <th data-col="meta" data-col-idx="7"><span class="th-label" role="button" tabindex="0" onclick="scSortTable(7)">Meta <span class="sc-sort-ind" data-col="7"></span></span><span class="th-resize" data-col-idx="7"></span></th>
+                <th data-col="h1" data-col-idx="8"><span class="th-label" role="button" tabindex="0" onclick="scSortTable(8)">H1 <span class="sc-sort-ind" data-col="8"></span></span><span class="th-resize" data-col-idx="8"></span></th>
+                <th data-col="words" data-col-idx="9"><span class="th-label" role="button" tabindex="0" onclick="scSortTable(9)">Words <span class="sc-sort-ind" data-col="9"></span></span><span class="th-resize" data-col-idx="9"></span></th>
+                <th data-col="speed" data-col-idx="10"><span class="th-label" role="button" tabindex="0" onclick="scSortTable(10)">Time <span class="sc-sort-ind" data-col="10"></span></span><span class="th-resize" data-col-idx="10"></span></th>
+                <th data-col="issues" data-col-idx="11"><span class="th-label" role="button" tabindex="0" onclick="scSortTable(11)">Issues <span class="sc-sort-ind" data-col="11"></span></span><span class="th-resize" data-col-idx="11"></span></th>
               </tr>
             </thead>
             <tbody id="crawler-tbody"></tbody>
@@ -546,9 +547,9 @@
             <button class="dock-tab" data-tab="inlinks" onclick="dockSwitchTab('inlinks')">Inlinks (<span id="dock-in-count">0</span>)</button>
             <button class="dock-tab" data-tab="outlinks" onclick="dockSwitchTab('outlinks')">Outlinks (<span id="dock-out-count">0</span>)</button>
           </div>
-          <button class="dock-close" onclick="closeDock()" title="Close">✕</button>
+          <button class="dock-close" onclick="closeDock()" title="Close (Esc)" aria-label="Close page details">✕</button>
         </div>
-        <div class="dock-body">
+        <div class="dock-body" tabindex="0" role="region" aria-label="Page details">
           <div class="dock-pane" data-tab="details" id="dock-pane-details"></div>
           <div class="dock-pane" data-tab="issues" id="dock-pane-issues" style="display:none"></div>
           <div class="dock-pane" data-tab="inlinks" id="dock-pane-inlinks" style="display:none"></div>
@@ -559,7 +560,7 @@
   </main>
 
   <!-- Near-duplicate content side-by-side diff modal -->
-  <div id="nd-diff-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:10000;align-items:center;justify-content:center;padding:24px;" onclick="if(event.target===this)closeNdDiff()">
+  <div id="nd-diff-modal" role="dialog" aria-modal="true" aria-label="Near-duplicate diff" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:10000;align-items:center;justify-content:center;padding:24px;" onclick="if(event.target===this)closeNdDiff()">
     <div style="background:var(--surface,#fff);border:1px solid var(--border,#e2e8f0);border-radius:10px;width:min(1400px,98vw);max-height:92vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.45);">
       <div style="display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--border,#e2e8f0);background:var(--surface2,#f8fafc);">
         <div style="font-weight:700;font-size:13px;flex:1;min-width:0;">
@@ -569,7 +570,7 @@
           <span style="background:rgba(34,197,94,0.18);padding:1px 5px;border-radius:3px;color:#15803d;">shared phrase</span>
           <span style="background:rgba(239,68,68,0.10);padding:1px 5px;border-radius:3px;color:#b91c1c;margin-left:6px;">unique to this page</span>
         </div>
-        <button type="button" onclick="closeNdDiff()" style="background:none;border:none;color:var(--text-muted,#64748b);cursor:pointer;font-size:22px;line-height:1;">×</button>
+        <button type="button" aria-label="Close" onclick="closeNdDiff()" style="background:none;border:none;color:var(--text-muted,#64748b);cursor:pointer;font-size:22px;line-height:1;">×</button>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--border,#e2e8f0);flex:1;overflow:hidden;min-height:0;">
         <div style="background:var(--surface,#fff);display:flex;flex-direction:column;overflow:hidden;">
@@ -591,11 +592,11 @@
   </div>
 
   <!-- Saved-crawls drawer (Load saved / Compare crawls) -->
-  <div id="crawl-loader-overlay" style="position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:9998;display:none;align-items:flex-start;justify-content:center;padding:60px 20px 20px;" onclick="if(event.target===this)closeCrawlLoader()">
+  <div id="crawl-loader-overlay" role="dialog" aria-modal="true" aria-label="Saved crawls" style="position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:9998;display:none;align-items:flex-start;justify-content:center;padding:60px 20px 20px;" onclick="if(event.target===this)closeCrawlLoader()">
     <div style="background:var(--surface,#fff);border:1px solid var(--border,#e2e8f0);border-radius:10px;width:min(1000px,98vw);max-height:82vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.45);">
       <div style="display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--border,#e2e8f0);background:var(--surface2,#f8fafc);">
         <div style="font-weight:700;font-size:13px;flex:1;">Saved crawls</div>
-        <button type="button" onclick="closeCrawlLoader()" style="background:none;border:none;color:var(--text-muted,#64748b);cursor:pointer;font-size:22px;line-height:1;">×</button>
+        <button type="button" aria-label="Close" onclick="closeCrawlLoader()" style="background:none;border:none;color:var(--text-muted,#64748b);cursor:pointer;font-size:22px;line-height:1;">×</button>
       </div>
       <div id="crawl-loader-body" style="flex:1;overflow:auto;min-height:0;"></div>
     </div>

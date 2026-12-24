@@ -1022,6 +1022,86 @@ document.addEventListener('keydown', (e) => {
   el.click();
 });
 
+// Dialogs, topmost first, each with the function that closes it. One handler
+// keeps Tab inside the open dialog; focus goes back to the opener on close.
+const _SC_DIALOGS = [
+  ['crawl-compare-overlay', () => _closeCompareModal()],
+  ['nd-diff-modal', () => closeNdDiff()],
+  ['ai-export-modal', () => closeAiExport()],
+  ['crawl-loader-overlay', () => closeCrawlLoader()],
+];
+const _scDialogOpeners = {};
+function _scDialogIsOpen(id) {
+  const el = document.getElementById(id);
+  return !!el && getComputedStyle(el).display !== 'none';
+}
+function _scDialogFocusables(el) {
+  return [...el.querySelectorAll('button, a[href], input, select, textarea, summary, [tabindex="0"]')]
+    .filter(n => !n.disabled && n.getClientRects().length);
+}
+// Call before showing the dialog, so a redraw of an open one keeps its opener.
+function _scDialogOpening(id) {
+  if (!_scDialogIsOpen(id)) _scDialogOpeners[id] = document.activeElement;
+}
+function _scDialogFocus(id) {
+  const el = document.getElementById(id);
+  if (!el || el.contains(document.activeElement)) return;
+  const first = _scDialogFocusables(el)[0];
+  if (first) first.focus();
+}
+function _scDialogClosed(id) {
+  const opener = _scDialogOpeners[id];
+  delete _scDialogOpeners[id];
+  if (opener && opener.isConnected && opener !== document.body) opener.focus();
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab' && e.key !== 'Escape') return;
+  const open = _SC_DIALOGS.find(([id]) => _scDialogIsOpen(id));
+  if (e.key === 'Escape') {
+    if (open) {
+      e.stopPropagation();
+      open[1]();
+    } else if (!document.getElementById('crawler-dock').hidden
+               && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) {
+      closeDock();
+    }
+    return;
+  }
+  if (!open) return;
+  const el = document.getElementById(open[0]);
+  const items = _scDialogFocusables(el);
+  if (!items.length) return;
+  const first = items[0], last = items[items.length - 1];
+  const inside = el.contains(document.activeElement);
+  if (e.shiftKey && (!inside || document.activeElement === first)) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && (!inside || document.activeElement === last)) { e.preventDefault(); first.focus(); }
+}, true);
+
+// What is wrong with a typed start URL, or '' when it can be crawled.
+function _scUrlProblem(url) {
+  if (!url) return 'Enter a website address, for example https://example.com';
+  let parsed;
+  try { parsed = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? url : `https://${url}`); } catch { parsed = null; }
+  // Browsers percent-encode a space in the host instead of rejecting it.
+  if (!parsed || !parsed.hostname || parsed.hostname.includes('%')) {
+    return 'That is not a website address. Try something like https://example.com';
+  }
+  if (!/^https?:$/.test(parsed.protocol)) return 'Only http and https addresses can be crawled.';
+  return '';
+}
+function _scUrlError(msg) {
+  const box = document.getElementById('crawler-url-error');
+  const input = document.getElementById('crawler-url');
+  if (box) { box.textContent = msg; box.hidden = !msg; }
+  if (input) input.setAttribute('aria-invalid', msg ? 'true' : 'false');
+}
+// Enter in the URL field starts the crawl, unless one is already running.
+function _scUrlKeydown(e) {
+  if (e.key !== 'Enter' || document.getElementById('crawler-start-btn').style.display === 'none') return;
+  e.preventDefault();
+  startCrawl();
+}
+
 // Group an issue string under one summary card: returns [label, slug].
 // Counted issues ("3 link(s) to ...") differ per page and must still land
 // on one card. Shared by the Summary, the severity views and the AI brief,
@@ -1248,7 +1328,13 @@ function startCrawl(opts) {
   opts = opts || {};
   const resumeFromId = opts.resumeFromId || null;
   const url = document.getElementById('crawler-url').value.trim();
-  if (!url) { document.getElementById('crawler-url').focus(); return; }
+  const urlProblem = _scUrlProblem(url);
+  _scUrlError(urlProblem);
+  if (urlProblem) {
+    scSetSettingsCollapsed(false);
+    document.getElementById('crawler-url').focus();
+    return;
+  }
 
   crawlerAbort = new AbortController();
   markBusy('site-crawler', resumeFromId ? `Resuming crawl of ${url}` : `Crawling ${url}`);
@@ -3976,20 +4062,16 @@ window.openNdDiff = function(urlA, urlB) {
   document.getElementById('nd-diff-link-b').href = b.url;
   document.getElementById('nd-diff-body-a').innerHTML = renderBody(a.body_text);
   document.getElementById('nd-diff-body-b').innerHTML = renderBody(b.body_text);
+  _scDialogOpening('nd-diff-modal');
   document.getElementById('nd-diff-modal').style.display = 'flex';
+  _scDialogFocus('nd-diff-modal');
 };
 
 window.closeNdDiff = function() {
   const modal = document.getElementById('nd-diff-modal');
   if (modal) modal.style.display = 'none';
+  _scDialogClosed('nd-diff-modal');
 };
-
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    const modal = document.getElementById('nd-diff-modal');
-    if (modal && modal.style.display === 'flex') closeNdDiff();
-  }
-});
 
 function _renderSitemapPanel(cat) {
   const d = crawlerSitemap;
@@ -4295,7 +4377,7 @@ function _sortIssueSidebar() {
       (run.items || []).forEach(el => {
         const sev = sevOf(el);
         const n = countOf(el);
-        if (n === 0 && (sev === 'red' || sev === 'amber')) el.dataset.clean = 'true';
+        if (n === 0 && crawlerResults.length && (sev === 'red' || sev === 'amber')) el.dataset.clean = 'true';
         else delete el.dataset.clean;
       });
       continue;
@@ -4309,7 +4391,7 @@ function _sortIssueSidebar() {
       else if (n > 0)               tier = 2;
       else if (sev === 'red' || sev === 'amber') tier = 3;
       else                          tier = 4;
-      if (n === 0 && (sev === 'red' || sev === 'amber')) el.dataset.clean = 'true';
+      if (n === 0 && crawlerResults.length && (sev === 'red' || sev === 'amber')) el.dataset.clean = 'true';
       else delete el.dataset.clean;
       return { el, tier, count: n, origIdx };
     });
@@ -5212,6 +5294,7 @@ function _scAiRefreshStats() {
 // or connect an AI app so it runs crawls and reads results itself over MCP.
 // The second needs no crawl, so the button shows from the start.
 function openAiExport(tab) {
+  _scDialogOpening('ai-export-modal');
   const hasCrawl = Array.isArray(crawlerResults) && crawlerResults.length > 0;
   let modal = document.getElementById('ai-export-modal');
   if (!modal) {
@@ -5286,9 +5369,6 @@ function openAiExport(tab) {
       _scAiRefreshStats();
     });
     document.getElementById('ai-export-pages').addEventListener('change', _scAiRefreshStats);
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !modal.hidden) closeAiExport();
-    });
   }
   document.getElementById('ai-brief-empty').hidden = hasCrawl;
   document.getElementById('ai-brief-form').hidden = !hasCrawl;
@@ -5297,6 +5377,7 @@ function openAiExport(tab) {
   let last = '';
   try { last = localStorage.getItem('sc_ai_tab') || ''; } catch {}
   aiExportTab(tab || (!hasCrawl ? 'connect' : (last === 'connect' ? 'connect' : 'brief')));
+  _scDialogFocus('ai-export-modal');
 }
 
 function aiExportTab(which) {
@@ -5386,6 +5467,7 @@ function aiCopyField(id, msg) {
 function closeAiExport() {
   const modal = document.getElementById('ai-export-modal');
   if (modal) modal.hidden = true;
+  _scDialogClosed('ai-export-modal');
 }
 
 function resetAiPrompt() {
@@ -6383,8 +6465,10 @@ function openCrawlLoader(opts) {
   const body = document.getElementById('crawl-loader-body');
   if (!ov || !body) return;
   body.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:12px;">Loading saved crawls…</div>';
+  _scDialogOpening('crawl-loader-overlay');
   ov.style.display = 'flex';
   document.body.style.overflow = 'hidden';
+  _scDialogFocus('crawl-loader-overlay');
   const hasCurrent = !!(crawlerResults && crawlerResults.length);
   fetch('/crawl/list').then(r => r.json()).then(d => {
     const crawls = d.crawls || [];
@@ -6489,6 +6573,7 @@ function closeCrawlLoader() {
   const ov = document.getElementById('crawl-loader-overlay');
   if (ov) ov.style.display = 'none';
   document.body.style.overflow = '';
+  _scDialogClosed('crawl-loader-overlay');
 }
 
 // A loaded crawl looks exactly like a fresh one, so say when it was saved,
@@ -6611,6 +6696,9 @@ function _renderCompareModal(d, savedName) {
   if (!ov) {
     ov = document.createElement('div');
     ov.id = 'crawl-compare-overlay';
+    ov.setAttribute('role', 'dialog');
+    ov.setAttribute('aria-modal', 'true');
+    ov.setAttribute('aria-labelledby', 'crawl-compare-title');
     ov.style.cssText = 'position:fixed;inset:0;background:var(--surface);z-index:10000;display:none;flex-direction:column;overflow:hidden;';
     ov.innerHTML = `
       <div style="display:flex;align-items:center;gap:14px;padding:10px 18px;border-bottom:1px solid var(--border);background:var(--bg);flex-shrink:0;">
@@ -6624,11 +6712,6 @@ function _renderCompareModal(d, savedName) {
       <div id="crawl-compare-body" style="overflow:auto;flex:1;min-height:0;background:var(--surface);"></div>
     `;
     document.body.appendChild(ov);
-    document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && document.getElementById('crawl-compare-overlay')?.style.display === 'flex') {
-        _closeCompareModal();
-      }
-    });
   }
   const title = document.getElementById('crawl-compare-title');
   if (title) title.textContent = `Compare: "${savedName || (d.a && d.a.name) || ''}" (old) vs current crawl`;
@@ -6884,8 +6967,10 @@ function _renderCompareModal(d, savedName) {
   }
   document.getElementById('crawl-compare-body').innerHTML = bodyHtml;
 
+  _scDialogOpening('crawl-compare-overlay');
   ov.style.display = 'flex';
   document.body.style.overflow = 'hidden';
+  _scDialogFocus('crawl-compare-overlay');
 }
 
 function _compareSwitchTab(tabId) {
@@ -6897,6 +6982,7 @@ function _closeCompareModal() {
   const ov = document.getElementById('crawl-compare-overlay');
   if (ov) ov.style.display = 'none';
   document.body.style.overflow = '';
+  _scDialogClosed('crawl-compare-overlay');
 }
 
 window._compareToggleIssueDrill = function(idx) {

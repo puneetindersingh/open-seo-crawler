@@ -180,6 +180,10 @@ check('term archive is not a soft 404', pc.soft_404_issues(
     result(title='404 Archives | Example', h1='404', word_count=300)) == [])
 check('long article about 404s is not a soft 404', pc.soft_404_issues(
     result(title='How to fix a 404 error', word_count=1400)) == [])
+check('article about 404 errors is not a soft 404', pc.soft_404_issues(
+    {'status_code': 200, 'url': 'https://example.com/glossary/404-error-explained', 'title': '404 error (page not found)', 'h1': '', 'word_count': 200}) == [])
+check('the error page itself is still a soft 404', has(pc.soft_404_issues(
+    {'status_code': 200, 'url': 'https://example.com/404', 'title': '404 page not found', 'h1': '', 'word_count': 30}), 'Soft 404'))
 check('real 404 status is left alone', pc.soft_404_issues(
     result(status_code=404, title='Not found', word_count=20)) == [])
 

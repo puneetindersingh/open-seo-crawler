@@ -2265,7 +2265,7 @@ def _crawl_page(url, session, domain, pw_renderer=None, ignore_noindex=False, ca
         _TRACKERS = [
             ('GA4',               [r'gtag/js\?id=G-', r"gtag\(\s*'config'\s*,\s*'G-"]),
             ('Universal Analytics', [r'google-analytics\.com/analytics\.js', r"'UA-\d+", r'ua-\d+-\d+']),
-            ('Google Tag Manager', [r'googletagmanager\.com/gtm\.js', r"'GTM-[A-Z0-9]+'"]),
+            ('Google Tag Manager', [r'googletagmanager\.com/(?:gtm\.js|ns\.html)', r'''["']GTM-[A-Z0-9]+["']''']),
             ('Google Ads',        [r'googleadservices\.com/pagead/conversion', r'AW-\d+']),
             ('Facebook Pixel',    [r'connect\.facebook\.net/[^"\']*/fbevents\.js', r"fbq\s*\(\s*['\"]init"]),
             ('TikTok Pixel',      [r'analytics\.tiktok\.com/i18n/pixel']),
@@ -2877,25 +2877,30 @@ def _crawl_page(url, session, domain, pw_renderer=None, ignore_noindex=False, ca
         if 'CERTIFICATE_VERIFY_FAILED' in _m or 'unable to get local issuer' in _m or 'self signed' in _m.lower():
             result['issues'].append('SSL certificate verification failed (incomplete chain or untrusted/self-signed cert): loads in browsers but blocks crawlers')
         else:
-            result['issues'].append('SSL error: ' + str(e)[:90])
+            result['issues'].append('SSL error: the server did not complete a secure (HTTPS) connection')
     except requests.exceptions.ConnectionError as e:
         # Distinguish a true connection failure (DNS/refused/reset) from the
         # generic bucket so the user can act on it.
         result['error'] = 'Connection error'
-        _m = str(e).lower()
-        if 'name or service not known' in _m or 'failed to resolve' in _m or 'nodename nor servname' in _m:
-            result['issues'].append('Connection error: DNS lookup failed (domain not resolving)')
-        elif 'refused' in _m:
-            result['issues'].append('Connection error: connection refused (server not accepting connections)')
-        elif 'reset' in _m:
-            result['issues'].append('Connection error: connection reset (often bot/WAF blocking non-browser clients)')
-        else:
-            result['issues'].append('Connection error')
+        _why = _connection_error_reason(e)
+        result['issues'].append('Connection error' + (f': {_why}' if _why else ''))
     except Exception as e:
         result['error'] = str(e)[:100]
         result['issues'].append(f'Error: {str(e)[:60]}')
 
     return result
+
+
+def _connection_error_reason(e):
+    """Plain words for a failed connection, or '' when the cause is unclear."""
+    m = str(e).lower()
+    if 'name or service not known' in m or 'failed to resolve' in m or 'nodename nor servname' in m:
+        return 'DNS lookup failed (domain not resolving)'
+    if 'refused' in m:
+        return 'connection refused (server not accepting connections)'
+    if 'reset' in m:
+        return 'connection reset (often bot/WAF blocking non-browser clients)'
+    return ''
 
 
 def _teardown_pw(pw_renderer):
@@ -4380,7 +4385,8 @@ def crawl_site():
                 yield f"data: {json.dumps({'type':'info','msg':f'robots.txt returned HTTP {resp.status_code}, no rules to enforce'})}\n\n"
         except Exception as e:
             robots_status = 'error'
-            yield f"data: {json.dumps({'type':'info','msg':f'robots.txt unreachable ({str(e)[:80]}), continuing without'})}\n\n"
+            _why = 'timed out' if isinstance(e, requests.exceptions.Timeout) else (_connection_error_reason(e) or 'connection failed')
+            yield f"data: {json.dumps({'type':'info','msg':f'Could not read robots.txt: {_why}. Crawling without it.'})}\n\n"
 
         session = requests.Session()
         session.max_redirects = CRAWL_MAX_REDIRECTS

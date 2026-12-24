@@ -418,6 +418,11 @@ def soft_404_issues(result):
     # ("404 Archives | Site", seen on a spec-value archive) is a real page.
     if re.search(r'\barchives?\b', title, re.I):
         return []
+    # An article about 404 errors names them in its address too. A missing page
+    # does not, apart from the error page itself (/404, /404-page).
+    slug = urlparse(result.get('url') or '').path.rstrip('/').rsplit('/', 1)[-1].lower()
+    if re.search(r'(?:^|-)404(?:-|$)', slug) and not re.fullmatch(r'(?:error-)?404(?:-(?:page|error|not-found))?', slug):
+        return []
     where = 'title' if _SOFT_404_RE.search(title) else 'H1'
     return [f'Soft 404: returns 200 but the {where} says the page is missing']
 
