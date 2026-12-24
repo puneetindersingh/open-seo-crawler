@@ -374,6 +374,21 @@ The **Summary** tab auto-opens during the crawl and live-refreshes as pages come
 - A page-detail dock for any URL (click a row): metadata, issues, inlinks, outlinks
 - Sitemap + XLSX export buttons in the topbar
 
+## Password for other devices (optional)
+
+The crawler has no login, so by default any device on your network can open it, start crawls and delete saved ones. To ask other devices for a password, run this on the computer the crawler is installed on:
+
+```bash
+~/open-seo-crawler/venv/bin/python3 ~/open-seo-crawler/osc.py password        # set or change it
+~/open-seo-crawler/venv/bin/python3 ~/open-seo-crawler/osc.py password --off  # remove it
+```
+
+On Windows: `%USERPROFILE%\open-seo-crawler\venv\Scripts\python.exe %USERPROFILE%\open-seo-crawler\osc.py password`
+
+It takes effect straight away, with no restart. Other devices get the browser's own login box: any username, then the password. On the crawler's own computer, `http://localhost:5002/` never asks. The password is saved in `~/.site-crawler-password`, and updates leave it alone.
+
+Two limits to know about. The crawler speaks plain HTTP, so the password crosses your network unencrypted; use HTTPS in front of it anywhere you don't trust the network. And if you put a reverse proxy on the same computer, have it send `X-Forwarded-For`, otherwise its visitors can look like local ones and skip the password.
+
 ## Use it from an AI assistant (MCP) or the command line
 
 Two files in the repo let other programs use the crawler that is already running on port 5002:
@@ -424,7 +439,7 @@ Restart Claude Desktop so it loads the MCP server. On Windows the paths look lik
 
 **Other MCP apps** (Cursor, VS Code, Windsurf and the rest): add the same command and arguments as a local (stdio) MCP server in the app's settings. Many apps take the `mcpServers` block above as it is; check your app's MCP docs for where it goes.
 
-If the crawler runs on another port or another machine, set `OSC_URL` (for example `http://office-pc:5002`) in the server's environment.
+If the crawler runs on another port or another machine, set `OSC_URL` (for example `http://office-pc:5002`) in the server's environment. If that machine has a [password](#password-for-other-devices-optional), set `OSC_PASSWORD` too.
 
 ### What your assistant can do
 

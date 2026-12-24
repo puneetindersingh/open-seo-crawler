@@ -16,6 +16,7 @@ _scIssueGroup() in static/script.js, and the brief is a copy of
 _scBuildAiBrief(). tests/test_agent_tools.py runs both versions on the same
 input and fails if they drift.
 """
+import base64
 import json
 import math
 import os
@@ -34,6 +35,10 @@ from decimal import Decimal, ROUND_HALF_UP
 
 VERSION = '1.1.0'
 DEFAULT_URL = 'http://127.0.0.1:5002'
+
+# Optional password the app asks other devices for. Kept in the home folder,
+# outside the checkout, so updates never touch it and git never sees it.
+PASSWORD_FILE = os.path.expanduser('~/.site-crawler-password')
 
 # The browser's defaults (templates/index.html), so a crawl started from here
 # behaves the way the same crawl started from the page would.
@@ -68,6 +73,23 @@ class ToolError(Exception):
     """A failure worth showing to the person or the AI as-is."""
 
 
+def read_password():
+    """The password set on this machine, or '' when there is none."""
+    try:
+        with open(PASSWORD_FILE, encoding='utf-8') as f:
+            return f.read().strip()
+    except FileNotFoundError:
+        return ''
+
+
+def write_password(password):
+    """Save the password, readable by this user only."""
+    fd = os.open(PASSWORD_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        os.chmod(PASSWORD_FILE, 0o600)   # an existing file keeps its old mode
+        f.write(password + '\n')
+
+
 # ── talking to the crawler app ────────────────────────────────────────────────
 
 def base_url():
@@ -97,9 +119,18 @@ def _request(method, path, body=None, params=None, timeout=120):
         data = json.dumps(body).encode('utf-8')
         headers['Content-Type'] = 'application/json'
     req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    # Only needed when OSC_URL points at a crawler on another machine that has
+    # a password. ${...} is a settings placeholder an app left unfilled.
+    password = (os.environ.get('OSC_PASSWORD') or '').strip()
+    if password and '${' not in password:
+        token = base64.b64encode(f'osc:{password}'.encode('utf-8')).decode('ascii')
+        req.add_unredirected_header('Authorization', f'Basic {token}')
     try:
         return urllib.request.urlopen(req, timeout=timeout)
     except urllib.error.HTTPError as e:
+        if e.code == 401:
+            raise ToolError(f'The crawler at {base_url()} needs a password, and OSC_PASSWORD is '
+                            'missing or wrong. Set it to the password chosen on that machine.')
         detail = ''
         try:
             detail = (json.loads(e.read() or b'{}') or {}).get('error') or ''

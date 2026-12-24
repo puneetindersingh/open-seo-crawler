@@ -18,6 +18,7 @@ Features:
 """
 from flask import Flask, render_template, request, Response, stream_with_context, jsonify, send_file
 import requests
+import hmac
 import json
 import os
 import re as _re
@@ -30,6 +31,7 @@ from collections import deque, defaultdict as _dd
 from urllib.parse import urlparse, urljoin, urlunparse, parse_qs, urlencode
 from bs4 import BeautifulSoup
 import zlib
+import agent_tools
 import page_checks   # extra per-page crawler checks (pure, offline-testable)
 import crawl_throttle   # Retry-After parsing + latency-aware pacing (pure, offline-testable)
 
@@ -59,6 +61,49 @@ def _refuse_cross_site_writes():
         if origin == 'null' or urlparse(origin).netloc.lower() != (request.host or '').lower():
             return jsonify({'ok': False, 'error': 'Refused: the request came from another site.'}), 403
     return None
+
+
+def _from_this_machine():
+    """True for a request made on the computer running the crawler. A reverse
+    proxy or tunnel on the same machine also connects from loopback, so a
+    forwarding header, or a Host that is not a loopback name, means the real
+    visitor is somewhere else."""
+    if request.remote_addr not in ('127.0.0.1', '::1'):
+        return False
+    if any(request.headers.get(h) for h in ('X-Forwarded-For', 'X-Real-IP', 'Forwarded', 'Via')):
+        return False
+    try:
+        host = urlparse('//' + (request.host or '')).hostname
+    except ValueError:
+        return False
+    return host in ('localhost', '127.0.0.1', '::1')
+
+
+@app.before_request
+def _require_password_from_other_devices():
+    """Optional password for everyone not on this machine. Off until
+    `osc.py password` sets one. HTTP Basic, so browsers show their own prompt
+    and the page's fetch calls carry it with no login page. The file is read
+    on every request, so a change applies at once, mid-crawl included."""
+    if _from_this_machine():
+        return None
+    try:
+        password = agent_tools.read_password()
+    except (OSError, ValueError) as e:
+        # A password was set but cannot be read: stay shut, never fall open.
+        app.logger.error(f'[password] cannot read {agent_tools.PASSWORD_FILE}: {e}')
+        return jsonify({'ok': False, 'error': 'The password file on the crawler machine cannot be read.'}), 503
+    if not password:
+        return None
+    auth = request.authorization
+    if auth is not None and auth.type == 'basic':
+        if hmac.compare_digest((auth.password or '').encode('utf-8'), password.encode('utf-8')):
+            return None
+        time.sleep(1)   # slows down guessing
+    resp = jsonify({'ok': False, 'error': 'This crawler needs a password.'})
+    resp.status_code = 401
+    resp.headers['WWW-Authenticate'] = 'Basic realm="Open SEO Crawler (any username)", charset="UTF-8"'
+    return resp
 
 # crawl_id -> {'include': [patterns], 'exclude': [patterns]}. Workers read on
 # every URL so the Apply button can mutate rules mid-crawl. Replace list refs
@@ -482,7 +527,6 @@ def mcp_setup_info():
     MCP server runs beside the app and reaches it on loopback, so the address
     is 127.0.0.1 on this app's own port, whatever address the page was opened
     on. Same data as `osc.py setup`."""
-    import agent_tools
     port = request.environ.get('SERVER_PORT') or '5002'
     info = agent_tools.mcp_setup(f'http://127.0.0.1:{port}')
     info['same_machine'] = (request.remote_addr or '') in ('127.0.0.1', '::1')

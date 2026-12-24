@@ -18,6 +18,7 @@ takes --json for machine-readable output.
     python3 osc.py list
     python3 osc.py mcp        (run as an MCP server for AI apps)
     python3 osc.py setup      (print the settings an AI app needs)
+    python3 osc.py password   (ask other devices for a password; --off to stop)
 
 A crawl reference is "latest", a file name from `osc.py list`, or part of the
 site name (the newest match wins).
@@ -25,6 +26,7 @@ site name (the newest match wins).
 Exit codes: 0 ok, 1 --fail-on threshold met, 2 error.
 """
 import argparse
+import getpass
 import json
 import os
 import sys
@@ -267,6 +269,25 @@ def cmd_setup(args):
     return 0
 
 
+def cmd_password(args):
+    if args.off:
+        try:
+            os.remove(at.PASSWORD_FILE)
+        except FileNotFoundError:
+            pass
+        print('Password off. Any device on your network can use the crawler.')
+        return 0
+    password = getpass.getpass('New password for other devices: ').strip()
+    if not password:
+        raise at.ToolError('Nothing entered, so nothing was changed. Use --off to remove the password.')
+    if getpass.getpass('Same password again: ').strip() != password:
+        raise at.ToolError('The two did not match, so nothing was changed.')
+    at.write_password(password)
+    print('Password on, no restart needed. Other devices are asked for it (any username works).\n'
+          'This computer is not asked when you open the crawler at localhost.')
+    return 0
+
+
 def build_parser():
     p = argparse.ArgumentParser(prog='osc.py', description='Open SEO Crawler from the command line.')
     p.add_argument('--json', action='store_true', help='machine-readable output')
@@ -361,6 +382,9 @@ def build_parser():
 
     sub.add_parser('mcp', help='run as an MCP server on stdin/stdout').set_defaults(func=cmd_mcp)
     common(sub.add_parser('setup', help='print the settings an AI app needs')).set_defaults(func=cmd_setup)
+    pw = sub.add_parser('password', help='ask other devices for a password (off by default)')
+    pw.add_argument('--off', action='store_true', help='remove the password')
+    pw.set_defaults(func=cmd_password)
     return p
 
 
