@@ -17,13 +17,13 @@
       ]
     }
   ],
-  "version": "1.1.0",
+  "version": "1.2.0",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/puneetindersingh/open-seo-crawler/releases/download/mcp-v1.1.0/open-seo-crawler-mcp.mcpb",
-      "version": "1.1.0",
-      "fileSha256": "e6a4f61f0ce814ceb401ee56b307d3d30a9fffd429f1e36d7d88364164fd2f5f",
+      "identifier": "https://github.com/puneetindersingh/open-seo-crawler/releases/download/mcp-v1.2.0/open-seo-crawler-mcp.mcpb",
+      "version": "1.2.0",
+      "fileSha256": "f961125739d280476ec1a8ad16b874903d344028347199ef0900fcf92a4ee02c",
       "transport": {
         "type": "stdio"
       }

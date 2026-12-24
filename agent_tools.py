@@ -33,12 +33,14 @@ from collections import OrderedDict
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
 
-VERSION = '1.1.0'
+VERSION = '1.2.0'
 DEFAULT_URL = 'http://127.0.0.1:5002'
 
 # Optional password the app asks other devices for. Kept in the home folder,
 # outside the checkout, so updates never touch it and git never sees it.
 PASSWORD_FILE = os.path.expanduser('~/.site-crawler-password')
+# Exists once the person has answered the one-time "want a password?" question.
+PASSWORD_ASKED_FILE = os.path.expanduser('~/.site-crawler-password-asked')
 
 # The browser's defaults (templates/index.html), so a crawl started from here
 # behaves the way the same crawl started from the page would.
@@ -84,10 +86,31 @@ def read_password():
 
 def write_password(password):
     """Save the password, readable by this user only."""
+    password = password.strip()
+    if not password or len(password) > 200 or not password.isprintable():
+        raise ToolError('Use a password of 1 to 200 ordinary characters.')
     fd = os.open(PASSWORD_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, 'w', encoding='utf-8') as f:
         os.chmod(PASSWORD_FILE, 0o600)   # an existing file keeps its old mode
         f.write(password + '\n')
+    mark_password_asked()
+
+
+def remove_password():
+    try:
+        os.remove(PASSWORD_FILE)
+    except FileNotFoundError:
+        pass
+    mark_password_asked()
+
+
+def mark_password_asked():
+    """Remember the answer. Best effort: failing only means being asked again."""
+    try:
+        with open(PASSWORD_ASKED_FILE, 'a', encoding='utf-8'):
+            pass
+    except OSError:
+        pass
 
 
 # ── talking to the crawler app ────────────────────────────────────────────────

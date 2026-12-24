@@ -1031,6 +1031,23 @@ tbody:has(tr[data-url]) { user-select: none; }
 .saved-notice.stale { background: var(--warn-bg); color: var(--warn-fg); }
 .saved-notice.stale b { color: var(--warn-fg); }
 
+/* Password dialog (shares the AI dialog's frame) */
+.ai-modal-card.access-card { width: min(440px, 100%); }
+#access-modal .ai-btn[hidden] { display: none; }
+#access-password {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: var(--fs-md) var(--font);
+}
+#access-password:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.access-error { margin: 0; color: var(--err-fg); font-size: var(--fs-sm); }
+.access-error:empty { display: none; }
+
 /* AI brief dialog */
 .ai-modal {
   position: fixed;

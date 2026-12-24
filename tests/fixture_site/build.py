@@ -10,11 +10,19 @@ files, and the 2MB page is generated rather than stored.
 The server that hosts it (serve.py) adds the faults that need HTTP behaviour
 rather than markup: the redirect and the 404.
 """
+import atexit
 import os
 import shutil
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, 'site')
+if __name__ == '__main__':
+    OUT = os.path.join(HERE, 'site')
+else:
+    # A folder per test run, so suites can run side by side.
+    _TMP = tempfile.mkdtemp(prefix='osc-fixture-')
+    atexit.register(shutil.rmtree, _TMP, ignore_errors=True)
+    OUT = os.path.join(_TMP, 'site')
 
 # Every page links here so no page is an accidental orphan, except the ones
 # that are meant to be.

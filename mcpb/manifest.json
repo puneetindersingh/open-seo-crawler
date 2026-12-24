@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "open-seo-crawler",
   "display_name": "Open SEO Crawler",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Run technical SEO crawls and AI crawler readability checks with the free, self-hosted Open SEO Crawler, then read the results.",
   "long_description": "Lets your AI assistant drive Open SEO Crawler, the free self-hosted SEO crawler: start a crawl and follow it, read the issue summary grouped into errors, warnings and info, filter pages by issue, open one page with its inlinks, compare two crawls, check how Googlebot, Bingbot and the AI crawlers see any URL, read robots.txt and export to Excel.\n\nNeeds Open SEO Crawler installed and running on this computer (one-line installers for Linux, macOS and Windows in the repository). The extension talks only to that local crawler; the crawler fetches the sites you ask it to crawl and calls no AI itself.",
   "author": {
@@ -26,7 +26,8 @@
       "command": "python3",
       "args": ["${__dirname}/server/mcp_server.py"],
       "env": {
-        "OSC_URL": "${user_config.crawler_url}"
+        "OSC_URL": "${user_config.crawler_url}",
+        "OSC_PASSWORD": "${user_config.crawler_password}"
       },
       "platform_overrides": {
         "win32": {
@@ -42,6 +43,14 @@
       "title": "Crawler address",
       "description": "Where Open SEO Crawler is running. Leave the default unless you moved it to another port or machine.",
       "default": "http://127.0.0.1:5002",
+      "required": false
+    },
+    "crawler_password": {
+      "type": "string",
+      "title": "Crawler password",
+      "description": "Only needed when the crawler runs on another computer and has a password. Leave empty otherwise.",
+      "sensitive": true,
+      "default": "",
       "required": false
     }
   },

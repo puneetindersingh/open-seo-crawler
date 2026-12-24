@@ -48,6 +48,10 @@ No account, no API key, no telemetry. Crawl the site here to find the pages with
 
 ## What's new (recent additions)
 
+**December 2026**
+
+- **Optional password for other devices**: the crawler can now ask every other device on your network for a password. Set it from **Password** in the top bar; it is off until you do. The crawler asks once, the first time you open it after an install or this update. See [Password for other devices](#password-for-other-devices-optional) and [Security](#security).
+
 **November 2026**
 
 - **Bot check pages served as a normal page are caught**: some firewalls answer a crawler with a check page and a 200 or 202 status instead of a 403 (Imunify360's "One moment, please...", a Cloudflare "Just a moment..." interstitial, SiteGround's sgcaptcha). Read as a page, it raised missing title, missing H1 and thin content on every URL of the site. Those rows are now marked **Bot challenge served instead of the page** as an error, skip the content checks, and go through the challenge browser when *Solve bot challenges* is on. The match is on the exact page title, so ordinary Cloudflare pages that load its challenge scripts are not flagged.
@@ -200,6 +204,12 @@ Every report exports to XLSX so you can hand it to a content team or dev:
 - **Saved crawls**: every crawl auto-saved, reopenable from the Load Saved modal, with the date it was saved shown when you open one.
 - **Use with AI**: copy or download a compact brief of the crawl, with an editable prompt, for any AI assistant; or copy a setup prompt that connects an AI app to the crawler over MCP.
 - **Sitemap + XLSX export buttons** in the topbar, one click each.
+
+### Security
+
+- **Optional password** for every device except the crawler's own computer, set from the top bar, changed or turned off without a restart.
+- **Requests from other websites are refused**, so a page open in your browser cannot start crawls, delete them, or update or restart the app.
+- Details, limits and how to report a problem: [Security](#security).
 
 ## Quick install (manual)
 
@@ -376,18 +386,20 @@ The **Summary** tab auto-opens during the crawl and live-refreshes as pages come
 
 ## Password for other devices (optional)
 
-The crawler has no login, so by default any device on your network can open it, start crawls and delete saved ones. To ask other devices for a password, run this on the computer the crawler is installed on:
+The crawler has no login, so by default any device on your network can open it, start crawls and delete saved ones. To ask other devices for a password, open `http://localhost:5002/` on the computer the crawler is installed on, click **Password** in the top bar and type one. Change it or turn it off in the same place. Other devices can see whether it is on but cannot change it. The crawler also asks once, the first time you open it after installing or after the update that added this; **Not now** leaves it off and it does not ask again.
+
+On a machine with no browser, use the command line instead:
 
 ```bash
 ~/open-seo-crawler/venv/bin/python3 ~/open-seo-crawler/osc.py password        # set or change it
 ~/open-seo-crawler/venv/bin/python3 ~/open-seo-crawler/osc.py password --off  # remove it
 ```
 
-On Windows: `%USERPROFILE%\open-seo-crawler\venv\Scripts\python.exe %USERPROFILE%\open-seo-crawler\osc.py password`
-
 It takes effect straight away, with no restart. Other devices get the browser's own login box: any username, then the password. On the crawler's own computer, `http://localhost:5002/` never asks. The password is saved in `~/.site-crawler-password`, and updates leave it alone.
 
-Two limits to know about. The crawler speaks plain HTTP, so the password crosses your network unencrypted; use HTTPS in front of it anywhere you don't trust the network. And if you put a reverse proxy on the same computer, have it send `X-Forwarded-For`, otherwise its visitors can look like local ones and skip the password.
+AI apps and scripts on the crawler's own computer keep working as they are. From another computer, set `OSC_PASSWORD`, or fill in **Crawler password** in the one-click extension (1.2.0 or later).
+
+Read [Security](#security) for what the password does not cover.
 
 ## Use it from an AI assistant (MCP) or the command line
 
@@ -420,7 +432,7 @@ claude mcp add --scope user open-seo-crawler -- ~/open-seo-crawler/venv/bin/pyth
 
 Then run `/mcp` in Claude Code and `open-seo-crawler` should show as connected. Ask something like "crawl example.com, 100 pages, and give me the ten fixes that matter most".
 
-**Claude Desktop, one click** (MCP extension): download `open-seo-crawler-mcp.mcpb` from the [latest MCP release](https://github.com/puneetindersingh/open-seo-crawler/releases?q=mcp-v) and install it from Settings, then Extensions, then Advanced settings, then Install Extension. It needs Python 3.10+ on the PATH and the crawler running. It asks for the crawler address; the default fits a normal install.
+**Claude Desktop, one click** (MCP extension): download `open-seo-crawler-mcp.mcpb` from the [latest MCP release](https://github.com/puneetindersingh/open-seo-crawler/releases?q=mcp-v) and install it from Settings, then Extensions, then Advanced settings, then Install Extension. It needs Python 3.10+ on the PATH and the crawler running. It asks for the crawler address and a password; the default address with no password fits a normal install.
 
 **Claude Desktop by hand** (MCP config file): open Settings, then Developer, then Edit Config, and add the server to `claude_desktop_config.json` with the full paths `osc.py setup` printed:
 
@@ -523,6 +535,26 @@ Tested on a Shopify store:
 
 Concurrency scales linearly up to about 8 workers before target server rate limits become the bottleneck.
 
+## Security
+
+The crawler is made for your own computer or a network you trust. It listens on port 5002 on every network interface, so other devices can open it.
+
+**What protects it**
+
+- **Password (optional, off by default).** Once set, every page, file and action needs it from any device other than the crawler's own computer. A wrong password is answered after a one second delay. The password is kept as plain text in `~/.site-crawler-password`, a file only your user can read on Linux and macOS. If that file cannot be read, other devices are refused rather than let in.
+- **Only the crawler's own computer can change the password**, at its `localhost` address. Someone on your network cannot turn it off or lock you out, even if they know it.
+- **Requests from other websites are refused**, with or without a password. Anything that changes something (start, stop or delete a crawl, update, restart, the password itself) is rejected when the browser says it came from another site.
+- **Updates come only from this repository.** The Update button pulls the checkout's own GitHub remote; a request cannot name another source.
+
+**What it does not do**
+
+- **With no password set, any device on your network can use it**, including deleting saved crawls, updating and restarting it.
+- **It does not encrypt.** It speaks plain HTTP, so the password and your crawl data cross the network readable. Put HTTPS in front of it anywhere you don't trust the network.
+- **It is not built for the public internet.** There is one shared password, no user accounts and no lockout after repeated guesses. If you need to reach it from outside, use a VPN.
+- **A reverse proxy on the same computer must send `X-Forwarded-For`**, otherwise its visitors can look like local ones and skip the password.
+
+Found a problem? [Open an issue](https://github.com/puneetindersingh/open-seo-crawler/issues).
+
 ## Privacy
 
 Runs entirely on your machine. No API calls, no accounts, no telemetry. The only HTTP requests made are to the target site you're crawling and to `api.github.com`, which the page asks for the latest commit SHA on this repo (at most once every 10 minutes) to show the update badge. Nothing about your crawls is sent.
@@ -557,6 +589,22 @@ MIT. See [LICENSE](./LICENSE).
 ## Contributing
 
 PRs welcome. The whole crawler is one readable Flask file (`app.py`) plus a minimal frontend, easy to extend.
+
+### Tests
+
+Run these from the repo folder before sending a change. The web pages they crawl are served from your own machine, and they leave your saved crawls alone.
+
+| Command | What it covers |
+|---|---|
+| `python3 tests/test_password.py` | Every route refused without the password, wrong and malformed logins, proxies, forged headers, who may change it, the one-time question |
+| `python3 tests/test_fixture_site.py` | A full crawl of a site built with one fault per page |
+| `python3 tests/test_agent_e2e.py`, `python3 tests/test_agent_tools.py` | The MCP server and command line |
+| `python3 tests/test_saved_crawls.py` | Saving, listing and loading crawls |
+| `python3 tests/test_slow_host.py`, `python3 test_crawl_throttle.py` | Pacing and `Retry-After` |
+| `python3 test_page_checks.py` | The per-page checks |
+| `node test_ui_wiring.js`, `node test_ai_brief.js` | The page's issue views and the AI brief |
+
+The password login has been checked on Linux, macOS and Windows 11, from a second device on the network on Linux and macOS.
 
 ## FAQ
 

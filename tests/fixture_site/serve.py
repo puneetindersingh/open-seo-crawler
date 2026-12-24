@@ -13,8 +13,8 @@ import sys
 import threading
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SITE = os.path.join(HERE, 'site')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from build import OUT as SITE, build  # noqa: E402
 
 # path -> (status, location). These are the faults a static file cannot carry.
 REDIRECTS = {'/old-url/': (301, '/redirect-target/'),
@@ -138,7 +138,6 @@ class Handler(SimpleHTTPRequestHandler):
 def start(port=8099):
     """Start the server on a background thread. Returns (server, base_url)."""
     if not os.path.isdir(SITE):
-        from build import build
         build(f'http://127.0.0.1:{port}')
     httpd = HTTPServer(('127.0.0.1', port), Handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()

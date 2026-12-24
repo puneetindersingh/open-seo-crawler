@@ -32,6 +32,7 @@ class PasswordTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         for p in (mock.patch.object(at, 'PASSWORD_FILE', os.path.join(tmp.name, 'pw')),
+                  mock.patch.object(at, 'PASSWORD_ASKED_FILE', os.path.join(tmp.name, 'asked')),
                   mock.patch.object(crawler.time, 'sleep')):
             p.start()
             self.addCleanup(p.stop)
@@ -90,6 +91,49 @@ class PasswordTest(unittest.TestCase):
             self.assertEqual(os.stat(at.PASSWORD_FILE).st_mode & 0o777, 0o600)
         self.assertEqual(osc.main(['password', '--off']), 0)
         self.assertEqual(self.get(), 200)
+
+    def change(self, body, addr='127.0.0.1', host='localhost:5002', **headers):
+        r = self.client.post('/access', json=body, base_url=f'http://{host}', headers=headers,
+                             environ_overrides={'REMOTE_ADDR': addr})
+        return r.status_code
+
+    def test_dialog_routes(self):
+        self.assertEqual(self.change({'password': PW}), 200)
+        self.assertEqual(at.read_password(), PW)
+        for bad in ({}, [], {'password': None}, {'password': '   '}, {'password': 'a\nb'}, {'password': 'x' * 201}):
+            self.assertEqual(self.change(bad), 400, bad)
+        self.assertEqual(at.read_password(), PW)
+        self.assertEqual(self.change({'password': ''}), 200)
+        self.assertEqual(at.read_password(), '')
+
+    def test_other_devices_cannot_change_it(self):
+        lan = {'addr': '192.0.2.20', 'host': '192.0.2.5:5002'}
+        self.assertEqual(self.change({'password': 'mine'}, **lan), 403)
+        self.assertEqual(at.read_password(), '')
+        at.write_password(PW)
+        self.assertEqual(self.change({'password': ''}, **lan, **basic(PW)), 403)
+        self.assertEqual(self.change({'password': ''}, Origin='http://evil.example'), 403)
+        self.assertEqual(self.change({'password': ''}, host='evil.example:5002'), 401)
+        self.assertEqual(at.read_password(), PW)
+
+    def asks(self, addr='127.0.0.1', host='localhost:5002'):
+        r = self.client.get('/', base_url=f'http://{host}', environ_overrides={'REMOTE_ADDR': addr})
+        return 'data-ask="1"' in r.get_data(as_text=True)
+
+    def test_asked_once(self):
+        lan = {'addr': '192.0.2.20', 'host': '192.0.2.5:5002'}
+        self.assertTrue(self.asks())
+        self.assertFalse(self.asks(**lan))
+        self.assertEqual(self.get(path='/access/skip', method='POST'), 403)
+        self.assertTrue(self.asks())
+        self.assertEqual(self.get(path='/access/skip', method='POST', addr='127.0.0.1', host='localhost:5002'), 200)
+        self.assertFalse(self.asks())
+
+    def test_not_asked_after_a_password_was_set_or_removed(self):
+        at.write_password(PW)
+        self.assertFalse(self.asks())
+        at.remove_password()
+        self.assertFalse(self.asks())
 
     def test_client_sends_it(self):
         from werkzeug.serving import make_server

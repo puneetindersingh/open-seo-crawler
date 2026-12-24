@@ -51,6 +51,10 @@
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="13" y2="13"/></svg>
       <span>Use with AI</span>
     </button>
+    <button id="topbar-access" type="button" onclick="openAccess()" aria-haspopup="dialog" title="Ask other devices on your network for a password" class="topbar-btn">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      <span id="topbar-access-label">Password: {{ 'on' if password_on else 'off' }}</span>
+    </button>
     <button type="button" class="theme-toggle" id="theme-toggle-btn" onclick="toggleTheme()" title="Toggle light / dark theme">
       <svg id="theme-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="4"/>
@@ -599,6 +603,28 @@
         <button type="button" aria-label="Close" onclick="closeCrawlLoader()" style="background:none;border:none;color:var(--text-muted,#64748b);cursor:pointer;font-size:22px;line-height:1;">×</button>
       </div>
       <div id="crawl-loader-body" style="flex:1;overflow:auto;min-height:0;"></div>
+    </div>
+  </div>
+
+  <!-- Password for other devices -->
+  <div id="access-modal" class="ai-modal" role="dialog" aria-modal="true" aria-labelledby="access-title"{% if ask_password %} data-ask="1"{% endif %} onclick="if (event.target === this) closeAccess()" hidden>
+    <div class="ai-modal-card access-card">
+      <div class="ai-modal-head">
+        <h2 id="access-title">Password for other devices</h2>
+        <button type="button" class="ai-close" aria-label="Close" onclick="closeAccess()">×</button>
+      </div>
+      <p class="ai-lede" id="access-text" role="status"></p>
+      <form id="access-form" onsubmit="saveAccess(event)" hidden>
+        <label class="ai-label" for="access-password" id="access-label"></label>
+        <input id="access-password" type="password" autocomplete="new-password" maxlength="200" aria-describedby="access-error">
+        <label class="ai-check"><input type="checkbox" id="access-show" onchange="document.getElementById('access-password').type = this.checked ? 'text' : 'password'"> Show password</label>
+        <p class="access-error" id="access-error" role="alert"></p>
+        <div class="ai-actions">
+          <button type="submit" class="ai-btn ai-primary" id="access-save"></button>
+          <button type="button" class="ai-btn" id="access-off" onclick="turnOffAccess()">Turn off</button>
+          <button type="button" class="ai-btn" id="access-skip" onclick="closeAccess()" hidden>Not now</button>
+        </div>
+      </form>
     </div>
   </div>
 

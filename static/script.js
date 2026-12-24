@@ -1028,6 +1028,7 @@ const _SC_DIALOGS = [
   ['crawl-compare-overlay', () => _closeCompareModal()],
   ['nd-diff-modal', () => closeNdDiff()],
   ['ai-export-modal', () => closeAiExport()],
+  ['access-modal', () => closeAccess()],
   ['crawl-loader-overlay', () => closeCrawlLoader()],
 ];
 const _scDialogOpeners = {};
@@ -5462,6 +5463,103 @@ function aiCopyField(id, msg) {
   if (!el) return;
   _scCopyText('value' in el && el.tagName === 'TEXTAREA' ? el.value : el.textContent, () => showToast(msg, 'success'),
               'Copy was blocked by the browser. Select the text and copy it by hand.');
+}
+
+// Password for other devices. The server only takes changes from the computer
+// it runs on, so a page opened anywhere else gets the explanation, no form.
+let _scAccessAsking = false;   // the one-time question after an install or update
+function _scAccessRender(info) {
+  const $ = (id) => document.getElementById(id);
+  const on = info.password_on;
+  $('topbar-access-label').textContent = `Password: ${on ? 'on' : 'off'}`;
+  $('access-form').hidden = !info.can_change;
+  $('access-error').textContent = '';
+  $('access-password').value = '';
+  $('access-off').hidden = !on;
+  $('access-skip').hidden = !_scAccessAsking;
+  $('access-title').textContent = _scAccessAsking ? 'Do you want a password?' : 'Password for other devices';
+  $('access-label').textContent = on ? 'New password' : 'Password';
+  $('access-save').textContent = on ? 'Change password' : 'Turn on password';
+  if (!info.can_change) {
+    $('access-text').textContent = `The password is ${on ? 'on' : 'off'}. To change it, use the computer running the crawler and open it there as http://localhost:${location.port || 80}/.`;
+  } else if (on) {
+    $('access-text').textContent = 'On. Other devices have to enter it, with any username. This computer is never asked when you use the localhost address.';
+  } else {
+    $('access-text').textContent = (_scAccessAsking ? '' : 'Off. ') + 'Any device on your network can open this crawler, start crawls and delete saved ones. Set a password to stop that. This computer will not be asked for it.'
+      + (_scAccessAsking ? ' You can do this later from Password in the top bar.' : '');
+  }
+}
+
+async function _scAccessCall(options) {
+  const r = await fetch('/access', { cache: 'no-store', ...options });
+  const info = await r.json().catch(() => ({}));
+  if (!r.ok || !info.ok) throw new Error(info.error || `The crawler answered HTTP ${r.status}.`);
+  return info;
+}
+
+async function openAccess() {
+  _scDialogOpening('access-modal');
+  document.getElementById('access-form').hidden = true;
+  document.getElementById('access-text').textContent = 'Checking...';
+  document.getElementById('access-show').checked = false;
+  document.getElementById('access-password').type = 'password';
+  document.getElementById('access-modal').hidden = false;
+  _scDialogFocus('access-modal');
+  try {
+    const info = await _scAccessCall();
+    _scAccessRender(info);
+    if (info.can_change) document.getElementById('access-password').focus();
+  } catch (e) {
+    document.getElementById('access-text').textContent = `Could not read the setting. ${e.message}`;
+  }
+}
+
+function closeAccess() {
+  document.getElementById('access-modal').hidden = true;
+  document.getElementById('access-password').value = '';
+  _scDialogClosed('access-modal');
+  if (_scAccessAsking) {
+    _scAccessAsking = false;
+    fetch('/access/skip', { method: 'POST' }).catch(() => {});
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (!document.getElementById('access-modal').dataset.ask) return;
+  _scAccessAsking = true;
+  openAccess();
+});
+
+async function _scAccessSend(password, done) {
+  const buttons = document.querySelectorAll('#access-form button');
+  buttons.forEach(b => { b.disabled = true; });
+  try {
+    _scAccessRender(await _scAccessCall({
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }),
+    }));
+    closeAccess();
+    showToast(done, 'success');
+  } catch (e) {
+    document.getElementById('access-error').textContent = e.message;
+  } finally {
+    buttons.forEach(b => { b.disabled = false; });
+  }
+}
+
+function saveAccess(event) {
+  event.preventDefault();
+  const field = document.getElementById('access-password');
+  const password = field.value.trim();
+  if (!password) {
+    document.getElementById('access-error').textContent = 'Enter a password first.';
+    field.focus();
+    return;
+  }
+  _scAccessSend(password, 'Password saved. Other devices are asked for it from now on.');
+}
+
+function turnOffAccess() {
+  _scAccessSend('', 'Password off. Any device on your network can use the crawler.');
 }
 
 function closeAiExport() {

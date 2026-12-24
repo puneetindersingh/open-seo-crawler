@@ -271,10 +271,7 @@ def cmd_setup(args):
 
 def cmd_password(args):
     if args.off:
-        try:
-            os.remove(at.PASSWORD_FILE)
-        except FileNotFoundError:
-            pass
+        at.remove_password()
         print('Password off. Any device on your network can use the crawler.')
         return 0
     password = getpass.getpass('New password for other devices: ').strip()

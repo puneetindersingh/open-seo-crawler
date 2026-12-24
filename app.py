@@ -82,7 +82,7 @@ def _from_this_machine():
 @app.before_request
 def _require_password_from_other_devices():
     """Optional password for everyone not on this machine. Off until
-    `osc.py password` sets one. HTTP Basic, so browsers show their own prompt
+    one is set in the Password dialog or with `osc.py password`. HTTP Basic, so browsers show their own prompt
     and the page's fetch calls carry it with no login page. The file is read
     on every request, so a change applies at once, mid-crawl included."""
     if _from_this_machine():
@@ -746,9 +746,57 @@ def restart_self():
     return jsonify({'ok': True, 'message': 'Restarting in ~2s'})
 
 
+def _password_is_on():
+    try:
+        return bool(agent_tools.read_password())
+    except (OSError, ValueError):
+        return True   # set but unreadable: other devices are being refused
+
+
+@app.route('/access')
+def access_info():
+    """What the Password dialog shows."""
+    return jsonify({'ok': True, 'password_on': _password_is_on(), 'can_change': _from_this_machine()})
+
+
+@app.route('/access', methods=['POST'])
+def access_change():
+    """Set the password for other devices, or remove it with an empty one.
+    Only from this machine: otherwise anyone on the network could turn it off,
+    or set one and lock everybody else out."""
+    if not _from_this_machine():
+        return jsonify({'ok': False, 'error': 'The password can only be changed on the computer running the crawler.'}), 403
+    body = request.get_json(silent=True)
+    password = body.get('password') if isinstance(body, dict) else None
+    if not isinstance(password, str):
+        return jsonify({'ok': False, 'error': 'No password was sent.'}), 400
+    try:
+        if password:
+            agent_tools.write_password(password)
+        else:
+            agent_tools.remove_password()
+    except agent_tools.ToolError as e:
+        return jsonify({'ok': False, 'error': str(e)}), 400
+    except OSError as e:
+        return jsonify({'ok': False, 'error': f'Could not save the change: {e.strerror or e}'}), 500
+    return jsonify({'ok': True, 'password_on': _password_is_on(), 'can_change': True})
+
+
+@app.route('/access/skip', methods=['POST'])
+def access_skip():
+    """"Not now" on the one-time question."""
+    if not _from_this_machine():
+        return jsonify({'ok': False, 'error': 'Only on the computer running the crawler.'}), 403
+    agent_tools.mark_password_asked()
+    return jsonify({'ok': True})
+
+
 @app.route('/')
 def index():
-    return render_template('index.html', v=STATIC_VERSION, build_sha=_BOOT_SHA)
+    # Offered once, after an install or the update that brought it.
+    on = _password_is_on()
+    ask = not on and _from_this_machine() and not os.path.exists(agent_tools.PASSWORD_ASKED_FILE)
+    return render_template('index.html', password_on=on, ask_password=ask, v=STATIC_VERSION, build_sha=_BOOT_SHA)
 
 
 # =============================================================================
